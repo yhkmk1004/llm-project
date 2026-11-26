@@ -467,6 +467,7 @@ function runLlm() {
 }
 
 async function judge(pending, ready) {
+  const failed = [];
   try {
     await ready;
     showAiStatus('모델 준비 완료 · 판단 중');
@@ -477,16 +478,18 @@ async function judge(pending, ready) {
       try {
         const [kw, title] = await KoTranslate.toEnglish([d.kw, d.title]);
         const out = await AI.ask(session, `Keyword: ${kw}\nItem (${d.src === '뉴스' ? 'news headline' : 'deal post'}): ${title}`, schema);
-        state.aiCache[d.id] = !!out.relevant;
+        if (typeof out.relevant !== 'boolean') throw new Error('AI 응답에 관심 여부가 없어요.');
+        state.aiCache[d.id] = out.relevant;
       } catch (e) {
         console.warn('판단 실패 (숨기지 않고 보여줘요):', d.title, e);
-        state.aiCache[d.id] = true;
+        failed.push(d);
       }
       set({ judged: state.judged + 1 });
     }
     session.destroy();
     set({ llm: 'on', judged: allDeals().length });
-    AI.showDiagnosis(aiDiag);
+    if (failed.length) showAiStatus(`${failed.length}개 글은 판단하지 못해 화면에 남겨뒀어요`);
+    else AI.showDiagnosis(aiDiag);
   } catch (e) {
     console.error(e);
     set({ llm: 'idle' });
