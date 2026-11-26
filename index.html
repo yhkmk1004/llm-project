@@ -220,7 +220,7 @@ const state = {
   keywords: saved.keywords || DEFAULT_KEYWORDS.slice(),      // 키워드 목록 + 순서
   selected: saved.selected || [],                              // 선택한 키워드
   kwSort: saved.kwSort || 'manual',                            // manual | asc | desc
-  dealSort: saved.dealSort || 'end',                           // end | start
+  dealSort: saved.dealSort || 'start',                         // end | start
   expanded: !!saved.expanded,                                  // 태그 박스 펼침
   aiCache: saved.aiCache || {},                              // { dealId: true(맞음) | false(안 맞음) }
   excludes: saved.excludes || {},                              // { 키워드: [제외어] }
@@ -256,7 +256,8 @@ function isExcluded(d) { return (state.excludes[d.kw] || []).some((w) => d.title
 function isHiddenByLlm(d) { return state.llm !== 'idle' && state.aiCache[d.id] === false; }
 function dealsFor(kw) {
   const items = allDeals().filter((d) => d.kw === kw && !isExcluded(d) && !isHiddenByLlm(d));
-  const newer = (a, b) => (b.ts || '').localeCompare(a.ts || '');   // 최신 글이 위로
+  const timestamp = (value) => { const time = Date.parse(value); return Number.isNaN(time) ? 0 : time; };
+  const newer = (a, b) => timestamp(b.ts) - timestamp(a.ts);   // 최신 글이 위로
   if (state.dealSort === 'end') items.sort((a, b) => (num(a.end) || 9999) - (num(b.end) || 9999) || newer(a, b));
   else items.sort(newer);
   return items;
@@ -387,7 +388,7 @@ function renderBoard() {
       <div class="select">
         <select aria-label="소식 정렬" data-act="deal-sort">
           <option value="end"${state.dealSort === 'end' ? ' selected' : ''}>끝나는 순</option>
-          <option value="start"${state.dealSort === 'start' ? ' selected' : ''}>최근 시작한 순</option>
+          <option value="start"${state.dealSort === 'start' ? ' selected' : ''}>최신순</option>
         </select>${icon.chev(false).replace('class="chev"', 'class="chev" style="color:#4E5968"')}
       </div>
       <div class="group">
