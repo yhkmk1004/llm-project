@@ -268,7 +268,9 @@ Korean copy follows Toss's voice & tone guidelines.
 - Card order within a column follows the deal sort: ending soonest (end date ↑) / most recently started (start date ↓).
 
 ### Deal Card
-- Structure (top to bottom): source label (`뽐뿌` / `뉴스`, `label-md`) → title (`header-md`, max 2 lines) → dates (start/end, if available) → link to original.
+- Structure (top to bottom): source label (`뽐뿌` / `뉴스`, `label-md`) → title (`header-md`, max 2 lines) → AI result when the filter is active (price, discount, reason) → dates (start/end, if available) → link to original.
+- Show the AI result fields defined by `ai/schema.json`. If a price or discount number is not present in the original title, show `정보 없음` instead of the model's value.
+- If an AI response is malformed or a translation/judgment fails, keep the card visible and show `판단 실패`; continue with the next card and allow retry.
 - The whole card is the link to the original post, opened in a new tab.
 - No thumbnails: RSS doesn't provide them consistently, and they conflict with the text-first principle.
 - Articles grouped from the same press release show as one card with a collapsible "비슷한 기사 n개" (n similar articles).
@@ -283,6 +285,7 @@ Korean copy follows Toss's voice & tone guidelines.
 - `button-primary` at the bottom right of the tag box. Label: "관심사에 맞는 글만 보기".
 - If the model hasn't been downloaded yet, the first click starts the download. Change the label to "AI 모델 받는 중이에요" and show progress.
 - While judging, show "새 소식 12개를 살펴보고 있어요" next to the button. Filter out cards as soon as each judgment finishes; never leave the screen empty while waiting.
+- Show each valid result's price, discount, and short reason on its card. A failed result stays visible with "판단 실패" and is not cached, so a later run can retry it.
 - While the filter is on, the button becomes "모든 글 보기" (Show all posts, `button-secondary`), so users can compare against the first-pass keyword results.
 - Posts already judged use the cached result and are not judged again.
 - In browsers without the Chrome built-in LLM, show only the keyword-filter results plus a one-line notice.

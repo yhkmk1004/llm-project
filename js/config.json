@@ -1,0 +1,11 @@
+{
+  "keywords": ["스팀", "스위치", "게임"],
+  "ppomppu": {
+    "rss": "https://www.ppomppu.co.kr/rss.php?id=ppomppu"
+  },
+  "google_news": {
+    "queries": ["스팀 할인", "스위치 할인", "게임 할인"]
+  },
+  "keep_days": 7,
+  "max_items": 300
+}

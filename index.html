@@ -104,6 +104,11 @@
 
   .card { position: relative; background: var(--bg); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
   .card h3 { margin: 0; font-size: 16px; font-weight: 800; line-height: 1.45; }
+  .ai-result { margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.55; }
+  .ai-result div { display: grid; grid-template-columns: 72px 1fr; gap: 8px; }
+  .ai-result dt { color: var(--muted); }
+  .ai-result dd { margin: 0; }
+  .ai-failure { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
   .card-link { color: var(--ink); text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .card-link:hover { color: var(--ink); }
   .card-link::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
@@ -222,11 +227,11 @@ const state = {
   kwSort: saved.kwSort || 'manual',                            // manual | asc | desc
   dealSort: saved.dealSort || 'start',                         // end | start
   expanded: !!saved.expanded,                                  // 태그 박스 펼침
-  aiCache: saved.aiCache || {},                              // { dealId: true(맞음) | false(안 맞음) }
+  aiCache: saved.aiCache || {},                              // { dealId: { relevant, price, discount, reason } }
   excludes: saved.excludes || {},                              // { 키워드: [제외어] }
   dismissed: saved.dismissed || [],                            // 닫은 제안 id
   // 저장하지 않는 상태
-  llm: 'idle', judged: 0, reapplying: false, dialog: null, flash: null, open: {}, drag: null
+  llm: 'idle', judged: 0, reapplying: false, dialog: null, flash: null, open: {}, drag: null, aiErrors: {}
 };
 function persist() {
   const { keywords, selected, kwSort, dealSort, expanded, aiCache, excludes, dismissed } = state;
@@ -253,7 +258,17 @@ function sortedKeywords() {
   return list;
 }
 function isExcluded(d) { return (state.excludes[d.kw] || []).some((w) => d.title.includes(w)); }
-function isHiddenByLlm(d) { return state.llm !== 'idle' && state.aiCache[d.id] === false; }
+function isAiResult(value) {
+  return value && typeof value === 'object'
+    && typeof value.relevant === 'boolean'
+    && typeof value.price === 'string'
+    && typeof value.discount === 'string'
+    && typeof value.reason === 'string';
+}
+function isHiddenByLlm(d) {
+  const result = state.aiCache[d.id];
+  return state.llm !== 'idle' && (result === false || (isAiResult(result) && !result.relevant));
+}
 function dealsFor(kw) {
   const items = allDeals().filter((d) => d.kw === kw && !isExcluded(d) && !isHiddenByLlm(d));
   const timestamp = (value) => { const time = Date.parse(value); return Number.isNaN(time) ? 0 : time; };
@@ -359,9 +374,17 @@ function renderSuggestion() {
 
 function renderCard(d) {
   const open = !!state.open[d.id];
+  const result = state.llm !== 'idle' && isAiResult(state.aiCache[d.id]) ? state.aiCache[d.id] : null;
+  const failed = state.llm !== 'idle' && state.aiErrors[d.id];
   return `<article class="card">
     <span class="label">${esc(d.src)}</span>
     <h3><a class="card-link" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.title)}</a></h3>
+    ${result ? `<dl class="ai-result">
+      <div><dt>가격</dt><dd>${esc(result.price)}</dd></div>
+      <div><dt>할인</dt><dd>${esc(result.discount)}</dd></div>
+      <div><dt>판단 이유</dt><dd>${esc(result.reason)}</dd></div>
+    </dl>` : ''}
+    ${failed ? '<p class="ai-failure">판단 실패</p>' : ''}
     ${d.end ? `<span class="label">${esc(d.start)} – ${esc(d.end)}</span>` : ''}
     <div class="card-foot">
       <span class="orig">원문 보기</span>
@@ -454,16 +477,43 @@ const showAiStatus = (msg) => { aiDiag.textContent = msg; };
 let running = false;
 function runLlm() {
   if (running) return;
-  const pending = allDeals().filter((d) => !(d.id in state.aiCache));
+  const pending = allDeals().filter((d) => !isAiResult(state.aiCache[d.id]));
   if (!pending.length) { set({ llm: 'on' }); return; }   // 이미 판단한 글은 캐시 사용
+  for (const d of pending) delete state.aiCache[d.id];
   running = true;
   // 모델 다운로드는 클릭 직후(사용자 활성화가 살아 있을 때)에만 시작돼요 → 어떤 await보다 먼저 호출
   const ready = Promise.all([
     AI.prepare((p) => showAiStatus(`언어 모델 다운로드 ${Math.round(p * 100)}%`)),
     KoTranslate.prepare((p, key) => showAiStatus(`번역 모델(${key}) 다운로드 ${Math.round(p * 100)}%`)),
   ]);
-  set({ llm: 'judging', judged: allDeals().length - pending.length });
+  set({ llm: 'judging', judged: allDeals().length - pending.length, aiErrors: {} });
   judge(pending, ready);
+}
+
+function titleNumbers(value) {
+  return (String(value).match(/\d+(?:,\d{3})*(?:\.\d+)?/g) || []).map((number) => number.replace(/,/g, ''));
+}
+function checkedAmount(value, title) {
+  const numbers = titleNumbers(value);
+  const sourceNumbers = new Set(titleNumbers(title));
+  if (!numbers.length || !numbers.every((number) => sourceNumbers.has(number))) return '정보 없음';
+  return value.trim();
+}
+function checkedAiResult(result, title) {
+  if (!result || typeof result !== 'object' || Array.isArray(result)
+    || typeof result.relevant !== 'boolean'
+    || typeof result.price !== 'string'
+    || typeof result.discount !== 'string'
+    || typeof result.reason !== 'string'
+    || !result.reason.trim()) {
+    throw new Error('AI 응답 형식이 올바르지 않아요.');
+  }
+  return {
+    relevant: result.relevant,
+    price: checkedAmount(result.price, title),
+    discount: checkedAmount(result.discount, title),
+    reason: result.reason.trim(),
+  };
 }
 
 async function judge(pending, ready) {
@@ -478,10 +528,12 @@ async function judge(pending, ready) {
       try {
         const [kw, title] = await KoTranslate.toEnglish([d.kw, d.title]);
         const out = await AI.ask(session, `Keyword: ${kw}\nItem (${d.src === '뉴스' ? 'news headline' : 'deal post'}): ${title}`, schema);
-        if (typeof out.relevant !== 'boolean') throw new Error('AI 응답에 관심 여부가 없어요.');
-        state.aiCache[d.id] = out.relevant;
+        const result = checkedAiResult(out, d.title);
+        result.reason = result.reason ? await KoTranslate.toKorean(result.reason) : '';
+        state.aiCache[d.id] = result;
       } catch (e) {
         console.warn('판단 실패 (숨기지 않고 보여줘요):', d.title, e);
+        state.aiErrors[d.id] = true;
         failed.push(d);
       }
       set({ judged: state.judged + 1 });
