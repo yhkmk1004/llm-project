@@ -38,18 +38,11 @@
   .brand { display: flex; flex-direction: column; align-items: center; gap: 4px; }
   h1 { margin: 0; font-family: 'Pretendard', 'Noto Sans KR', sans-serif; font-size: 28px; font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; }
   .last { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
-  .kw-wrap { width: 100%; max-width: 560px; }
-  .kw-input { width: 100%; height: 52px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 16px; line-height: 1.6; }
-  .kw-input::placeholder { color: var(--muted); }
-  .kw-input:focus { outline: none; box-shadow: 0 0 0 2px var(--primary); background: var(--bg); }
-
   .box { background: var(--surface); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .tags { display: flex; flex-wrap: wrap; gap: 8px; overflow: hidden; }
   .tags.collapsed { max-height: 72px; }
   .chip { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 4px 0 12px; border-radius: 8px; background: var(--bg); transition: background-color .15s, box-shadow .15s, transform .15s; }
   .chip.sel { background: var(--primary); }
-  .chip.flash { background: var(--primary-soft); }
-  .chip.sel.flash { background: var(--primary); }
   .chip.dragging { box-shadow: 0 6px 16px rgba(25, 31, 40, .12); }
   .chip.manual, .chip.manual button.chip-k { cursor: grab; }
   .grip { margin: 0 4px 0 -4px; flex: none; }
@@ -85,12 +78,6 @@
   .bar > div { height: 4px; background: var(--ink); transition: width .12s linear; }
   .note { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
   .empty-kw { margin: 0; padding: 8px 0; text-align: center; font-size: 15px; line-height: 1.6; color: var(--muted); }
-
-  .sug { background: var(--surface); border-radius: 16px; padding: 20px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
-  .sug-body { display: flex; flex-direction: column; gap: 4px; flex: 1 1 480px; min-width: 0; }
-  .sug-cause { margin: 0; font-size: 15px; line-height: 1.6; }
-  .sug-title { margin: 0; font-size: 16px; font-weight: 800; line-height: 1.45; }
-  .sug-ev { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 1.55; color: var(--muted); }
 
   .board-wrap { display: flex; flex-direction: column; gap: 16px; }
   .board { display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; padding-bottom: 4px; scroll-behavior: smooth; scrollbar-width: none; }
@@ -143,10 +130,6 @@
       <p class="last" id="last"></p>
       <p class="last" id="ai-diag" role="status"></p>
     </div>
-    <div class="kw-wrap">
-      <label for="kw" class="sr">키워드 추가</label>
-      <input id="kw" class="kw-input" type="text" autocomplete="off" placeholder="관심 있는 상품을 입력하고 엔터를 눌러요">
-    </div>
   </header>
   <div id="app" style="display: contents"></div>
 </main>
@@ -162,12 +145,13 @@
  * 1차 거르기: 키워드가 제목에 들어 있는 글만 그 키워드 칸에 넣어요 (띄어쓰기·대소문자 무시)
  * 2차 거르기: "관심사에 맞는 글만 보기"를 누르면 AI가 판단해요 (아래 LLM 판단)
  * ────────────────────────────────────────────────────────── */
-const DEFAULT_KEYWORDS = ['청소기','에어팟','닌텐도 스위치','캠핑의자','원두','모니터','러닝화','기계식 키보드','공기청정기','레고','아이패드','전기요','가습기','블루투스 스피커','로봇청소기','커피머신','캐리어','다이슨','보조배터리','텀블러','노트북','패딩','안마의자','전기밥솥','건조기','와인','생수','물티슈'];
-
+const CONFIG_URL = 'js/config.json';
 const DATA_URL = 'data/data.json';
 let ITEMS = [];            // data.json의 items 그대로
 let DATA_UPDATED = null;   // data.json의 updated (마지막 수집 시각)
 let dataError = null;
+let configLoaded = false;
+let configError = null;
 
 const norm = (s) => String(s).toLowerCase().replace(/\s+/g, '');
 const mmdd = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}.${String(d.getDate()).padStart(2, '0')}`; };
@@ -206,15 +190,6 @@ async function loadData() {
   render();
 }
 
-/* 키워드 개선 에이전트 제안 (더미). canApply:false 는 repo 설정을 바꿔야 하는 제안이에요. */
-const SUGGESTIONS = [
-  { id:'s-vacuum-overseas', kw:'청소기', word:'해외', canApply:true,
-    cause:'‘청소기’에 해외 직구 기사가 섞여 있어요', title:'제외어 ‘해외’를 추가하면 3개가 빠져요' },
-  { id:'s-monitor-repo', kw:'모니터', canApply:false,
-    cause:'‘모니터’ 뉴스에 업계 동향 기사가 많이 걸러졌어요', title:'repo 설정에서 ‘모니터’를 ‘모니터 할인’으로 바꿔보세요',
-    evidence:['모니터 패널 가격 3개월 연속 하락','글로벌 모니터 출하량, 전년보다 늘어'] }
-];
-
 /* Prompt API(ai.js)와 Translator API(translator-ko.js)가 둘 다 있어야 판단할 수 있어요. */
 const LLM_SUPPORTED = AI.isSupported() && KoTranslate.isSupported();
 const STORE_KEY = 'update-tracker:v1';
@@ -222,22 +197,45 @@ const STORE_KEY = 'update-tracker:v1';
 /* ────────────────────────── 상태 ────────────────────────── */
 const saved = (() => { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; } })();
 const state = {
-  keywords: saved.keywords || DEFAULT_KEYWORDS.slice(),      // 키워드 목록 + 순서
+  keywords: [],                                                // js/config.json의 키워드
   selected: saved.selected || [],                              // 선택한 키워드
   kwSort: saved.kwSort || 'manual',                            // manual | asc | desc
   dealSort: saved.dealSort || 'start',                         // end | start
   expanded: !!saved.expanded,                                  // 태그 박스 펼침
   aiCache: saved.aiCache || {},                              // { dealId: { relevant, price, discount, reason } }
-  excludes: saved.excludes || {},                              // { 키워드: [제외어] }
-  dismissed: saved.dismissed || [],                            // 닫은 제안 id
   // 저장하지 않는 상태
-  llm: 'idle', judged: 0, reapplying: false, dialog: null, flash: null, open: {}, drag: null, aiErrors: {}
+  llm: 'idle', judged: 0, dialog: null, open: {}, drag: null, aiErrors: {}
 };
 function persist() {
-  const { keywords, selected, kwSort, dealSort, expanded, aiCache, excludes, dismissed } = state;
-  try { localStorage.setItem(STORE_KEY, JSON.stringify({ keywords, selected, kwSort, dealSort, expanded, aiCache, excludes, dismissed })); } catch (e) {}
+  const { keywords, selected, kwSort, dealSort, expanded, aiCache } = state;
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ keywords, selected, kwSort, dealSort, expanded, aiCache })); } catch (e) {}
 }
 function set(patch) { Object.assign(state, patch); persist(); render(); }
+
+async function loadConfig() {
+  try {
+    const res = await fetch(CONFIG_URL, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    const config = await res.json();
+    if (!Array.isArray(config.keywords) || !config.keywords.every((keyword) => typeof keyword === 'string')) {
+      throw new Error('keywords가 문자열 배열이 아니에요.');
+    }
+    const configured = config.keywords;
+    const savedKeywords = Array.isArray(saved.keywords)
+      ? saved.keywords.filter((keyword) => configured.includes(keyword))
+      : [];
+    state.keywords = savedKeywords.length
+      ? savedKeywords.concat(configured.filter((keyword) => !savedKeywords.includes(keyword)))
+      : configured.slice();
+    state.selected = state.selected.filter((keyword) => configured.includes(keyword));
+    configError = null;
+  } catch (e) {
+    configError = e.message;
+  }
+  configLoaded = true;
+  updateLast();
+  render();
+}
 
 /* ────────────────────────── 유틸 ────────────────────────── */
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -257,7 +255,6 @@ function sortedKeywords() {
   if (state.kwSort === 'desc') list.sort((a, b) => b.localeCompare(a, 'ko'));
   return list;
 }
-function isExcluded(d) { return (state.excludes[d.kw] || []).some((w) => d.title.includes(w)); }
 function isAiResult(value) {
   return value && typeof value === 'object'
     && typeof value.relevant === 'boolean'
@@ -270,33 +267,20 @@ function isHiddenByLlm(d) {
   return state.llm !== 'idle' && (result === false || (isAiResult(result) && !result.relevant));
 }
 function dealsFor(kw) {
-  const items = allDeals().filter((d) => d.kw === kw && !isExcluded(d) && !isHiddenByLlm(d));
+  const items = allDeals().filter((d) => d.kw === kw && !isHiddenByLlm(d));
   const timestamp = (value) => { const time = Date.parse(value); return Number.isNaN(time) ? 0 : time; };
   const newer = (a, b) => timestamp(b.ts) - timestamp(a.ts);   // 최신 글이 위로
   if (state.dealSort === 'end') items.sort((a, b) => (num(a.end) || 9999) - (num(b.end) || 9999) || newer(a, b));
   else items.sort(newer);
   return items;
 }
-function currentSuggestion() {
-  if (state.llm !== 'on' || state.reapplying) return null;
-  for (const s of SUGGESTIONS) {
-    if (state.dismissed.includes(s.id)) continue;
-    if (!state.keywords.includes(s.kw)) continue;
-    if (s.word && (state.excludes[s.kw] || []).includes(s.word)) continue;
-    const evidence = s.evidence
-      ? s.evidence.filter((t) => allDeals().some((d) => d.title === t))
-      : allDeals().filter((d) => d.kw === s.kw && d.title.includes(s.word)).map((d) => d.title);
-    if (!evidence.length) continue;   // 실제 데이터에 근거가 없으면 제안하지 않아요
-    return { ...s, evidence: evidence.slice(0, 3) };
-  }
-  return null;
-}
-
 /* ────────────────────────── 렌더 ────────────────────────── */
 const app = document.getElementById('app');
 const dialogRoot = document.getElementById('dialog-root');
 function updateLast() {
   const el = document.getElementById('last');
+  if (configError) { el.textContent = `키워드 설정을 불러오지 못했어요 (${configError})`; return; }
+  if (!configLoaded) { el.textContent = '키워드 설정 불러오는 중…'; return; }
   if (dataError) { el.textContent = `데이터를 불러오지 못했어요 (${dataError}) · localhost 주소로 열었는지 확인해요`; return; }
   if (!DATA_UPDATED) { el.textContent = '데이터 불러오는 중…'; return; }
   const min = Math.round((Date.now() - new Date(DATA_UPDATED)) / 60000);
@@ -308,16 +292,15 @@ updateLast();
 
 function renderTagBox() {
   if (!state.keywords.length) {
-    return `<section class="box" aria-label="키워드"><p class="empty-kw">키워드를 추가하면 할인 소식을 모아볼 수 있어요</p></section>`;
+    const message = configLoaded ? '설정된 키워드가 없어요. js/config.json을 확인해 주세요.' : '키워드 설정 불러오는 중…';
+    return `<section class="box" aria-label="키워드"><p class="empty-kw">${message}</p></section>`;
   }
   const manual = state.kwSort === 'manual';
   const chips = sortedKeywords().map((k) => {
     const sel = state.selected.includes(k);
-    const ex = state.excludes[k] || [];
-    return `<div class="chip${sel ? ' sel' : ''}${state.flash === k ? ' flash' : ''}${manual ? ' manual' : ''}" data-k="${esc(k)}" ${manual ? 'draggable="true"' : ''}>
+    return `<div class="chip${sel ? ' sel' : ''}${manual ? ' manual' : ''}" data-k="${esc(k)}" ${manual ? 'draggable="true"' : ''}>
       ${manual ? icon.grip : ''}
       <button type="button" class="chip-k" data-act="toggle" aria-pressed="${sel}">${esc(k)}</button>
-      ${ex.length ? `<button type="button" class="chip-ex" data-act="unexclude" aria-label="제외어 ${esc(ex.join(', '))} 빼기">${ex.map((w) => '−' + esc(w)).join(' ')}</button>` : ''}
       <button type="button" class="chip-x" data-act="delete" aria-label="${esc(k)} 삭제">${icon.x}</button>
     </div>`;
   }).join('');
@@ -326,8 +309,6 @@ function renderTagBox() {
   if (state.llm === 'judging') {
     const total = allDeals().length;
     right += `<div class="status" role="status"><span>새 소식 ${total}개를 살펴보고 있어요</span><div class="bar"><div style="width:${Math.round(state.judged / total * 100)}%"></div></div></div>`;
-  } else if (state.reapplying) {
-    right += `<div class="status" role="status"><span>다시 살펴보고 있어요</span></div>`;
   }
   if (!LLM_SUPPORTED) {
     right += `<p class="note">Chrome에서 열면 관심사에 맞는 글만 골라볼 수 있어요</p>`;
@@ -352,22 +333,6 @@ function renderTagBox() {
         ${state.selected.length ? `<button type="button" class="btn btn-sec on-surface" data-act="clear">선택 풀기</button>` : ''}
       </div>
       <div class="group end">${right}</div>
-    </div>
-  </section>`;
-}
-
-function renderSuggestion() {
-  const s = currentSuggestion();
-  if (!s) return '';
-  return `<section class="sug" aria-label="키워드 개선 제안">
-    <div class="sug-body">
-      <p class="sug-cause">${esc(s.cause)}</p>
-      <p class="sug-title">${esc(s.title)}</p>
-      <ul class="sug-ev">${s.evidence.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-    </div>
-    <div class="group">
-      <button type="button" class="btn btn-sec on-surface" data-act="sug-close" data-id="${s.id}">닫기</button>
-      ${s.canApply ? `<button type="button" class="btn btn-sec on-surface" data-act="sug-apply" data-id="${s.id}">적용하기</button>` : ''}
     </div>
   </section>`;
 }
@@ -458,7 +423,7 @@ function updateMore() {
 function render() {
   const oldBoard = document.getElementById('board');
   const scroll = oldBoard ? oldBoard.scrollLeft : 0;
-  app.innerHTML = renderTagBox() + renderSuggestion() + renderBoard();
+  app.innerHTML = renderTagBox() + renderBoard();
   const board = document.getElementById('board');
   if (board) {
     board.style.scrollBehavior = 'auto';
@@ -552,20 +517,6 @@ async function judge(pending, ready) {
 }
 
 /* ────────────────────────── 이벤트 ────────────────────────── */
-const input = document.getElementById('kw');
-input.addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
-  const v = input.value.trim();
-  if (!v) return;
-  input.value = '';
-  if (state.keywords.includes(v)) {
-    set({ flash: v });
-    setTimeout(() => { if (state.flash === v) set({ flash: null }); }, 1200);
-    return;
-  }
-  set({ keywords: state.keywords.concat(v) });
-});
-
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
@@ -574,7 +525,6 @@ document.addEventListener('click', (e) => {
   const k = chip && chip.dataset.k;
 
   if (act === 'toggle') set({ selected: state.selected.includes(k) ? state.selected.filter((x) => x !== k) : state.selected.concat(k) });
-  else if (act === 'unexclude') { const ex = { ...state.excludes }; delete ex[k]; set({ excludes: ex }); }
   else if (act === 'delete') set({ dialog: k });
   else if (act === 'clear') set({ selected: [] });
   else if (act === 'more') set({ expanded: !state.expanded });
@@ -583,13 +533,6 @@ document.addEventListener('click', (e) => {
   else if (act === 'similar') { state.open[el.dataset.id] = !state.open[el.dataset.id]; render(); }
   else if (act === 'prev') document.getElementById('board').scrollBy({ left: -336, behavior: 'smooth' });
   else if (act === 'next') document.getElementById('board').scrollBy({ left: 336, behavior: 'smooth' });
-  else if (act === 'sug-close') set({ dismissed: state.dismissed.concat(el.dataset.id) });
-  else if (act === 'sug-apply') {
-    const s = SUGGESTIONS.find((x) => x.id === el.dataset.id);
-    const ex = { ...state.excludes, [s.kw]: (state.excludes[s.kw] || []).concat(s.word) };
-    set({ excludes: ex, reapplying: true });
-    setTimeout(() => set({ reapplying: false }), 1400);
-  }
   else if (act === 'dialog-close' || (act === 'dialog-close-bg' && e.target === el)) set({ dialog: null });
   else if (act === 'dialog-delete') {
     const d = state.dialog;
@@ -635,6 +578,7 @@ document.fonts && document.fonts.ready.then(() => { updateArrows(); updateMore()
 
 render();
 loadData();
+loadConfig();
 AI.showDiagnosis(aiDiag);
 </script>
 </body>

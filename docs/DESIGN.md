@@ -5,7 +5,7 @@ description: >-
   A desktop web dashboard that collects hot-deal and sale news (Ppomppu hot
   deals, Google News) for keywords the user cares about. Follows Toss's design
   principles (text-first, depth through tone, a single accent color) with a
-  fixed screen structure: keyword input → tag box → kanban board. Avoids
+  fixed screen structure: tag box → kanban board. Avoids
   patterns that make a design read as AI-generated (default blue, decorative
   gradients, formulaic section structures).
 
@@ -160,7 +160,6 @@ A personal tracker that gathers hot-deal and sale news matching the user's keywo
 - Mint is limited to:
   - Selected keyword tags (`tag-chip-selected`)
   - The single primary action button on the screen (`button-primary`)
-  - The focus ring of the keyword input
 - **No blue.** Links are ink + underline, or `primary-text` — never blue.
 - **No gradients.**
 - Sources (Ppomppu / News) are distinguished by text labels, not color, to keep the single-accent rule intact.
@@ -180,7 +179,6 @@ The screen is a single top-to-bottom flow. No decorative sections, and this orde
 ```
 ┌──────────────────────────────────────────────┐
 │             Service name (title)             │
-│      [ Keyword input — press Enter to add ]  │  ← top center, like a search bar
 │ ┌──────────────────────────────────────────┐ │
 │ │ [vacuum ×] [AirPods ×] [Nintendo ×] … More ▾│ │  ← tag box (surface)
 │ │ Sort: A–Z ▾   Clear selection [LLM filter] │ │
@@ -194,8 +192,7 @@ The screen is a single top-to-bottom flow. No decorative sections, and this orde
 └──────────────────────────────────────────────┘
 ```
 
-- **Keyword input**: top center, about 560px wide. Looks like a search bar; the placeholder tells users that Enter adds a keyword.
-- **Tag box**: directly below the input. Shows two rows by default and expands with `더보기` (More) when it overflows. The expanded state is persisted.
+- **Tag box**: directly below the service name. Keywords come only from `js/config.json`; the page does not add keywords. Shows two rows by default and expands with `더보기` (More) when it overflows. The expanded state is persisted.
 - **Kanban board**: one column per keyword. Columns extend horizontally; when they overflow, `←` `→` buttons move one column at a time. A button is disabled when there is nowhere further to go.
 - Repeating equal-width kanban columns is an exception to the "no uniform grid" rule because it reflects the information structure (grouping by keyword). Card heights inside a column vary with content.
 - Max content width is 1200px; only the kanban board scrolls horizontally.
@@ -228,15 +225,14 @@ Korean copy follows Toss's voice & tone guidelines.
 |---|---|---|
 | 해요체 | All strings use 해요체 | "키워드를 추가해요" |
 | Active voice | Prefer active over passive | "수집됐어요" → "모았어요" |
-| Positive framing | Reframe blockers as conditions | "결과가 없어요" → "키워드를 추가하면 소식을 모아볼 수 있어요" |
+| Positive framing | Reframe blockers as conditions | "결과가 없어요" → "설정된 키워드가 없어요. js/config.json을 확인해 주세요." |
 | Drop excessive honorifics | No ~시겠어요? | "삭제하시겠어요?" → "삭제할까요?" |
 | No noun stacking | Unpack Sino-Korean compounds into verb phrases | "키워드 필터 해제" → "선택 풀기" |
 | Dialog buttons | Left button is always **닫기** (Close), never 취소 (Cancel) | Keyword delete confirm: [닫기] [삭제하기] |
 
 **Common strings**
-- Input placeholder: "관심 있는 상품을 입력하고 엔터를 눌러요"
-- Keyword delete confirm: title "'청소기'를 삭제할까요?", description "이 키워드로 모은 소식도 화면에서 사라져요"
-- Empty state (no keywords): "키워드를 추가하면 할인 소식을 모아볼 수 있어요"
+- Keyword delete confirm: title "'스팀'을 삭제할까요?", description "이 키워드로 모은 소식도 화면에서 사라져요"
+- Empty state (no keywords): "설정된 키워드가 없어요. js/config.json을 확인해 주세요."
 - Empty state (no results for filter): "이 키워드로 모은 소식이 아직 없어요. 15분마다 새로 모아요"
 - LLM judging in progress: "새 소식 12개를 살펴보고 있어요"
 - Browser without LLM support: "Chrome에서 열면 관심사에 맞는 글만 골라볼 수 있어요"
@@ -247,10 +243,6 @@ Korean copy follows Toss's voice & tone guidelines.
 
 ## Components
 
-### Keyword Input
-- Enter adds the keyword. If it already exists, don't add it; briefly highlight the existing tag instead.
-- Trim whitespace; ignore empty input.
-
 ### Tag Chip
 - Structure: keyword text + `×` button (one icon only, no emoji).
 - **Click** = toggle selection. Multiple tags can be selected. Selected tags use `tag-chip-selected` (mint background + ink text).
@@ -259,6 +251,7 @@ Korean copy follows Toss's voice & tone guidelines.
 - When at least one tag is selected, show a `선택 풀기` (Clear selection) button (`button-secondary`) in the tag box. Clicking a selected tag again also deselects it.
 
 ### Tag Box
+- Keywords come only from `js/config.json`; the page cannot add keywords.
 - Two rows by default; `더보기 ▾` / `접기 ▴` (More / Less) when it overflows.
 - Keyword sort control: A–Z ↑ / A–Z ↓ / Manual.
 
@@ -289,18 +282,6 @@ Korean copy follows Toss's voice & tone guidelines.
 - While the filter is on, the button becomes "모든 글 보기" (Show all posts, `button-secondary`), so users can compare against the first-pass keyword results.
 - Posts already judged use the cached result and are not judged again.
 - In browsers without the Chrome built-in LLM, show only the keyword-filter results plus a one-line notice.
-
-### Keyword Suggestion (keyword-improvement agent)
-- Appears one at a time directly below the tag box, only after the LLM filter finishes and only when it finds something to improve. If it finds nothing, nothing appears.
-- Structure: cause → suggestion → evidence → buttons.
-  - Cause: "'청소기'에 해외 직구 기사가 섞여 있어요" (`body-md`)
-  - Suggestion: "제외어 '해외'를 추가하면 3개가 빠져요" (`header-md`). Always state how many posts would be removed.
-  - Evidence: 2–3 titles of posts that would be removed, in `body-sm`, `on-surface-muted`, so the user can judge for themselves.
-  - Buttons: [닫기] on the left, [적용하기] (Apply) on the right. Both `button-secondary`; the only mint button on the screen stays the LLM filter.
-- Background `surface`, no border. No exclamation icons or yellow — it must not look like a warning.
-- Pressing [적용하기] reruns the filter and looks for the next suggestion based on the new results. Show "다시 살펴보고 있어요" only while this is in progress.
-- Applied exclusion words appear in small text inside the tag chip: `청소기 −해외` (`label-md`, `on-surface-subtle`). Clicking it removes just the exclusion word.
-- Suggestions that would require changing the collection keywords (repo config) show guidance instead of an apply button — "repo 설정에서 '청소기'를 '무선청소기'로 바꿔보세요" — with only [닫기]. Never make the page look like it can do something it can't.
 
 ### Icons
 - 20–24px, one consistent line-icon set. Never place an icon next to an emoji.
