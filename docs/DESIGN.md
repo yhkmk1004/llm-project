@@ -5,7 +5,7 @@ description: >-
   A desktop web dashboard that collects hot-deal and sale news (Ppomppu hot
   deals, Google News) for keywords the user cares about. Follows Toss's design
   principles (text-first, depth through tone, a single accent color) with a
-  fixed screen structure: tag box → kanban board. Avoids
+  fixed screen structure: interest options → selected-interest article list. Avoids
   patterns that make a design read as AI-generated (default blue, decorative
   gradients, formulaic section structures).
 
@@ -18,7 +18,7 @@ colors:
   primary-soft: "#E8FDF5"         # selected-tag background, hover, other light emphasis
   primary-text: "#0B7A55"         # when accent text/links are needed on white (5.3:1)
   background: "#FFFFFF"           # 6 — base
-  surface: "#F2F4F6"              # 3 — tag box, kanban column background (tone instead of borders)
+  surface: "#F2F4F6"              # 3 — option box and selected-interest article list
   on-surface: "#191F28"           # default text (black)
   on-surface-muted: "#4E5968"
   on-surface-subtle: "#8B95A1"
@@ -33,7 +33,7 @@ typography:
     fontWeight: 700
     lineHeight: 1.3
     letterSpacing: -0.02em
-  header-lg:                      # kanban column title (keyword)
+  header-lg:                      # selected-interest title
     fontFamily: Noto Sans KR
     fontSize: 18px
     fontWeight: 800
@@ -86,8 +86,7 @@ spacing:
 layout:
   content-max-width: 1200px
   keyword-input-width: 560px
-  kanban-column-width: 320px
-  kanban-column-gap: 16px
+  article-list-max-width: 900px
 
 components:
   keyword-input:
@@ -111,11 +110,11 @@ components:
   tag-chip-selected:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
-  kanban-column:
+  article-list:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.lg}"
     padding: 16px
-    width: "{layout.kanban-column-width}"
+    width: "{layout.article-list-max-width}"
   deal-card:
     backgroundColor: "{colors.background}"
     rounded: "{rounded.md}"
@@ -168,7 +167,7 @@ A personal tracker that gathers hot-deal and sale news matching the user's keywo
 
 - **Title = Pretendard, Header = Noto Sans ExtraBold (800), Body = Noto Sans.** Load Noto Sans KR for Korean.
 - `title` is used in exactly one place: the service name at the top of the page.
-- Headers (`header-lg`, `header-md`) are for kanban column titles (keywords) and card titles. Weight 800 is heavy, so keep sizes at 16–18px even when many headers line up on one screen.
+- Headers (`header-lg`, `header-md`) are for the selected-interest title and card titles. Weight 800 is heavy, so keep sizes at 16–18px.
 - Body text is 14–16px. Dates and source labels use `label-md` (13px).
 - 12px (`label-sm`) is only for low-priority info such as "마지막 수집: 5분 전" (last collected: 5 min ago).
 
@@ -180,33 +179,32 @@ The screen is a single top-to-bottom flow. No decorative sections, and this orde
 ┌──────────────────────────────────────────────┐
 │             Service name (title)             │
 │ ┌──────────────────────────────────────────┐ │
-│ │ [vacuum ×] [AirPods ×] [Nintendo ×] … More ▾│ │  ← tag box (surface)
-│ │ Sort: A–Z ▾   Clear selection [LLM filter] │ │
+│ │ [ Steam × ] [ Switch × ] [ Games × ]       │ │  ← interest options
+│ │ Sort: manual ▾                 [LLM filter]│ │
 │ └──────────────────────────────────────────┘ │
-│  Sort deals: ending soonest ▾          ←  →  │
-│ ┌────────┐ ┌────────┐ ┌────────┐ ┌──────      │
-│ │ vacuum │ │AirPods │ │Nintendo│ │ …          │  ← kanban board (keyword = column)
-│ │ [card] │ │ [card] │ │ [card] │ │            │
-│ │ [card] │ │ [card] │ │        │ │            │
-│ └────────┘ └────────┘ └────────┘ └──────      │
+│ ┌──────────────────────────────────────────────┐
+│ │ Sort deals: newest ▾                         │
+│ │ Switch · 12 posts                            │
+│ │ [article]                                    │  ← one vertical article list
+│ │ [article]                                    │
+│ └──────────────────────────────────────────────┘
 └──────────────────────────────────────────────┘
 ```
 
-- **Tag box**: directly below the service name. Keywords come only from `js/config.json`; the page does not add keywords. Shows two rows by default and expands with `더보기` (More) when it overflows. The expanded state is persisted.
-- **Kanban board**: one column per keyword. Columns extend horizontally; when they overflow, `←` `→` buttons move one column at a time. A button is disabled when there is nowhere further to go.
-- Repeating equal-width kanban columns is an exception to the "no uniform grid" rule because it reflects the information structure (grouping by keyword). Card heights inside a column vary with content.
-- Max content width is 1200px; only the kanban board scrolls horizontally.
+- **Interest options**: directly below the service name. Keywords come only from `js/config.json`; each is a selectable option and only one can be active at a time. The first configured interest is selected by default.
+- **Article list**: selecting an interest shows only its matching articles in one vertical list.
+- Max content width is 1280px; the article list is at most 900px wide.
 
 ## Elevation & Depth
 
-- Depth comes from **tone, not lines**: white background → gray `surface` (tag box, kanban columns) → white cards and white tags inside them.
+- Depth comes from **tone, not lines**: white background → gray `surface` (option box, article list) → white cards and white options inside them.
 - No borders, shadows, or colored top edges on cards or tags.
 - Exception: the tag currently being dragged gets a faint shadow to show it is "lifted".
 
 ## Shapes
 
 - Moderate corners (`rounded.sm`–`rounded.lg`). Tags use `rounded.sm`, not pills (9999px).
-- Tag box and kanban columns = `lg`; cards, input, buttons = `md`; tags = `sm`.
+- Tag box and article list = `lg`; cards, input, buttons = `md`; options = `sm`.
 
 ## Motion & Micro-interaction
 
@@ -214,7 +212,6 @@ The screen is a single top-to-bottom flow. No decorative sections, and this orde
   - Show progress only while the LLM is judging. Remove it the moment it finishes.
   - Show skeleton cards only while `data.json` is loading.
 - When reordering tags by drag, use only a short shift as items make room (~150ms).
-- Kanban `←` `→` scroll smoothly by one column width.
 - No particles, sparkles, or decorative animation.
 
 ## Voice & Content Strategy
@@ -227,7 +224,7 @@ Korean copy follows Toss's voice & tone guidelines.
 | Active voice | Prefer active over passive | "수집됐어요" → "모았어요" |
 | Positive framing | Reframe blockers as conditions | "결과가 없어요" → "설정된 키워드가 없어요. js/config.json을 확인해 주세요." |
 | Drop excessive honorifics | No ~시겠어요? | "삭제하시겠어요?" → "삭제할까요?" |
-| No noun stacking | Unpack Sino-Korean compounds into verb phrases | "키워드 필터 해제" → "선택 풀기" |
+| Interest selection | Keep one interest active at a time | Selecting "스위치" shows only Switch articles |
 | Dialog buttons | Left button is always **닫기** (Close), never 취소 (Cancel) | Keyword delete confirm: [닫기] [삭제하기] |
 
 **Common strings**
@@ -235,7 +232,6 @@ Korean copy follows Toss's voice & tone guidelines.
 - Empty state (no keywords): "설정된 키워드가 없어요. js/config.json을 확인해 주세요."
 - Empty state (no results for filter): "이 키워드로 모은 소식이 아직 없어요. 15분마다 새로 모아요"
 - LLM judging in progress: "새 소식 12개를 살펴보고 있어요"
-- Browser without LLM support: "Chrome에서 열면 관심사에 맞는 글만 골라볼 수 있어요"
 
 **CTAs**
 - The label alone predicts the next action: "LLM 필터" ✕ → "관심사에 맞는 글만 보기" (Show only posts that match my interests) ○
@@ -248,17 +244,17 @@ Korean copy follows Toss's voice & tone guidelines.
 - **Click** = toggle selection. Multiple tags can be selected. Selected tags use `tag-chip-selected` (mint background + ink text).
 - **`×`** = opens the delete confirmation dialog. Never deletes immediately.
 - **Drag** = manual ordering. Show the drag-handle cursor only when keyword sort is set to manual.
-- When at least one tag is selected, show a `선택 풀기` (Clear selection) button (`button-secondary`) in the tag box. Clicking a selected tag again also deselects it.
+- One interest option is always selected. Choosing another option replaces the active interest.
 
-### Tag Box
+### Interest Options
 - Keywords come only from `js/config.json`; the page cannot add keywords.
-- Two rows by default; `더보기 ▾` / `접기 ▴` (More / Less) when it overflows.
+- All keywords are always visible; they wrap onto additional rows when needed.
 - Keyword sort control: A–Z ↑ / A–Z ↓ / Manual.
 
-### Kanban Column
-- Column title = keyword (`header-lg`) + post count (`label-md`, `on-surface-muted`).
-- When keywords are selected, only their columns remain. With no selection, all columns show.
-- Card order within a column follows the deal sort: ending soonest (end date ↑) / most recently started (start date ↓).
+### Article List
+- The selected interest is the article-list title, followed by its post count.
+- Selecting an interest shows only articles matching that keyword.
+- Article order follows the deal sort: ending soonest (end date ↑) / most recently started (start date ↓).
 
 ### Deal Card
 - Structure (top to bottom): source label (`뽐뿌` / `뉴스`, `label-md`) → title (`header-md`, max 2 lines) → AI result when the filter is active (price, discount, reason) → dates (start/end, if available) → link to original.
@@ -281,11 +277,11 @@ Korean copy follows Toss's voice & tone guidelines.
 - Show each valid result's price, discount, and short reason on its card. A failed result stays visible with "판단 실패" and is not cached, so a later run can retry it.
 - While the filter is on, the button becomes "모든 글 보기" (Show all posts, `button-secondary`), so users can compare against the first-pass keyword results.
 - Posts already judged use the cached result and are not judged again.
-- In browsers without the Chrome built-in LLM, show only the keyword-filter results plus a one-line notice.
+- In browsers without the Chrome built-in LLM, hide the AI filter button and show the keyword-filter results.
 
 ### Icons
 - 20–24px, one consistent line-icon set. Never place an icon next to an emoji.
-- Used for: `×` (delete), `←` `→` (kanban navigation), `▾` (more / sort), drag handle. No other decorative icons.
+- Used for: `×` (delete), `▾` (sort), drag handle. No other decorative icons.
 - No exclamation icons for non-error situations (e.g. empty states).
 
 ## State Persistence
@@ -295,10 +291,9 @@ Persist the following in browser storage (localStorage) so they survive closing 
 | Item | Contents |
 |---|---|
 | Keyword list | Tags and their order |
-| Selected keywords | Multi-selection state |
+| Selected interest | The active keyword option |
 | Keyword sort mode | A–Z ↑/↓, manual |
 | Deal sort mode | End date ↑, start date ↓ |
-| Tag box expanded | More/Less state |
 | LLM filter results | Per-keyword cache (so the same post isn't judged twice) |
 | Approved exclusion words | Per-keyword exclusion list |
 | Dismissed suggestions | So the same suggestion doesn't reappear |
@@ -307,7 +302,7 @@ Persist the following in browser storage (localStorage) so they survive closing 
 
 **Do**
 - Use mint as a fill only, with ink text on top.
-- Keep the screen order fixed (input → tag box → kanban).
+- Keep the screen order fixed (interest options → selected-interest article list).
 - One primary action: "관심사에 맞는 글만 보기".
 
 **Don't**
@@ -320,5 +315,5 @@ Persist the following in browser storage (localStorage) so they survive closing 
 **Usability hard rules**
 1. **No entry interrupts.** No guide popups or tutorial modals on first visit; empty-state copy is enough.
 2. **No deletion without confirmation.** Deleting a keyword always goes through the confirmation dialog.
-3. **Always provide an out.** Every dialog has [닫기]; every filter has `선택 풀기`.
+3. **Always provide an out.** Every dialog has [닫기]; interest options always have one active choice.
 4. **Predictable CTAs.** The button label alone tells the user what will happen.
